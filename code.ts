@@ -1,39 +1,42 @@
-const SETUP_WIDTH = 380;
-const SETUP_HEIGHT = 435;
-const BULK_WIDTH = 380;
-const BULK_BASE_HEIGHT = 128;
-const BULK_ROW_HEIGHT = 18;
-const BULK_MAX_HEIGHT = 210;
-const EMPTY_WIDTH = 380;
-const EMPTY_HEIGHT = 110;
+const DEFAULT_WIDTH = 380;
+const DEFAULT_HEIGHT = 200; // the UI measures its content and asks for the real height
+const MIN_W = 340;
+const MAX_W = 600;
+const MIN_H = 110;
+const MAX_H = 720;
+const MAX_NAMES = 20;
 const DEFAULT_LONG_WORD_LIMIT = 16;
 
-figma.showUI(__html__, { width: EMPTY_WIDTH, height: EMPTY_HEIGHT });
+figma.showUI(__html__, { width: DEFAULT_WIDTH, height: DEFAULT_HEIGHT });
 
-function getBulkWindowHeight(instanceCount: number): number {
-  const visibleRows = Math.min(Math.max(instanceCount, 1), 4);
-  const computed = BULK_BASE_HEIGHT + visibleRows * BULK_ROW_HEIGHT;
-  return Math.min(computed, BULK_MAX_HEIGHT);
+const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
+
+// Largest font size in a layer, including mixed-size text (old code silently used 16).
+function readMaxFontSize(t: TextNode): number {
+  if (typeof t.fontSize === 'number') return Math.round(t.fontSize);
+  let max = 0;
+  const n = Math.min(t.characters.length, 2000);
+  for (let i = 0; i < n; i++) {
+    const s = t.getRangeFontSize(i, i + 1);
+    if (typeof s === 'number' && s > max) max = s;
+  }
+  return Math.round(max) || 16;
 }
 
+// NOTE: no figma.ui.resize() here any more. The UI owns its own size (see 'resize-ui'),
+// so a selection change no longer overrides the layout or the user's drag-resize.
 function broadcastSelectionState(): void {
   const selection = figma.currentPage.selection;
 
   if (selection.length === 1 && selection[0].type === 'TEXT') {
     const textNode = selection[0];
-    const width = Math.round(textNode.width);
-    const height = Math.round(textNode.height);
-    const maxFontSize =
-      typeof textNode.fontSize === 'number' ? Math.round(textNode.fontSize) : 16;
-
-    figma.ui.resize(SETUP_WIDTH, SETUP_HEIGHT);
     figma.ui.postMessage({
       type: 'selection-state',
       mode: 'setup',
       layerName: textNode.name || 'Text Layer',
-      width,
-      height,
-      maxFontSize,
+      width: Math.round(textNode.width),
+      height: Math.round(textNode.height),
+      maxFontSize: readMaxFontSize(textNode),
     });
     return;
   }
@@ -45,43 +48,26 @@ function broadcastSelectionState(): void {
 
   if (validInstances.length > 0) {
     const firstMaster = validInstances[0].mainComponent!;
-    const savedW = firstMaster.getPluginData('targetWidth') || 'N/A';
-    const savedH = firstMaster.getPluginData('targetHeight') || 'N/A';
-    const ignoredCount = selection.length - validInstances.length;
-
-    figma.ui.resize(BULK_WIDTH, getBulkWindowHeight(validInstances.length));
     figma.ui.postMessage({
       type: 'selection-state',
       mode: 'correction',
       count: validInstances.length,
-      ignoredCount,
-      targetWidth: savedW,
-      targetHeight: savedH,
-      instanceNames: validInstances.slice(0, 4).map((inst) => inst.name),
+      ignoredCount: selection.length - validInstances.length,
+      targetWidth: firstMaster.getPluginData('targetWidth') || 'N/A',
+      targetHeight: firstMaster.getPluginData('targetHeight') || 'N/A',
+      instanceNames: validInstances.slice(0, MAX_NAMES).map((inst) => inst.name),
     });
     return;
   }
 
-  if (textNodesSelected.length > 1) {
-    figma.ui.resize(EMPTY_WIDTH, 125);
-    figma.ui.postMessage({
-      type: 'selection-state',
-      mode: 'multi-text',
-      count: textNodesSelected.length,
-    });
-    return;
-  }
-
-  figma.ui.resize(EMPTY_WIDTH, EMPTY_HEIGHT);
-  figma.ui.postMessage({
-    type: 'selection-state',
-    mode: 'empty',
-  });
+  figma.ui.postMessage(
+    textNodesSelected.length > 1
+      ? { type: 'selection-state', mode: 'multi-text', count: textNodesSelected.length }
+      : { type: 'selection-state', mode: 'empty' }
+  );
 }
 
-figma.on('selectionchange', () => {
-  broadcastSelectionState();
-});
+figma.on('selectionchange', broadcastSelectionState);
 
 async function loadAllFontsForTextNode(textNode: TextNode): Promise<void> {
   if (textNode.characters.length === 0) {
@@ -136,15 +122,9 @@ function findSensibleSplitIndex(token: string, idealMax: number): number {
     const curr = token[i];
     let score = 0;
 
-    if (!isVowel(prev) && isVowel(curr)) {
-      score += 4;
-    }
-    if (prev.toLowerCase() === curr.toLowerCase()) {
-      score -= 5;
-    }
-    if (!isVowel(prev) && !isVowel(curr)) {
-      score -= 2;
-    }
+    if (!isVowel(prev) && isVowel(curr)) score += 4;
+    if (prev.toLowerCase() === curr.toLowerCase()) score -= 5;
+    if (!isVowel(prev) && !isVowel(curr)) score -= 2;
     score -= (maxSplit - i) * 0.25;
 
     if (score > bestScore) {
@@ -167,9 +147,8 @@ function hyphenateTokenSmart(token: string, maxChunkChars: number): string {
 
   while (remaining.length > maxChunkChars && safetyCounter < 12) {
     const splitAt = findSensibleSplitIndex(remaining, maxChunkChars);
-    const head = remaining.slice(0, splitAt);
+    pieces.push(`${remaining.slice(0, splitAt)}-\n`);
     remaining = remaining.slice(splitAt);
-    pieces.push(`${head}-\n`);
     safetyCounter++;
   }
 
@@ -179,9 +158,7 @@ function hyphenateTokenSmart(token: string, maxChunkChars: number): string {
 
 function applySmartHyphenation(textNode: TextNode, fontSize: number): void {
   const original = textNode.characters;
-  if (!original || original.trim().length === 0) {
-    return;
-  }
+  if (!original || original.trim().length === 0) return;
 
   const usableWidth = Math.max(40, textNode.width);
   const avgCharWidth = Math.max(4, fontSize * 0.52);
@@ -190,12 +167,7 @@ function applySmartHyphenation(textNode: TextNode, fontSize: number): void {
 
   const updated = original
     .split(/(\s+)/)
-    .map((part) => {
-      if (/^\s+$/.test(part)) {
-        return part;
-      }
-      return hyphenateTokenSmart(part, chunkLimit);
-    })
+    .map((part) => (/^\s+$/.test(part) ? part : hyphenateTokenSmart(part, chunkLimit)))
     .join('');
 
   if (updated !== original) {
@@ -226,175 +198,207 @@ async function fitTextNode(
     applySmartHyphenation(textNode, safeMax);
   }
 
-  let currentFontSize = safeMax;
-  let isFitting = false;
-
-  while (currentFontSize >= safeMin && !isFitting) {
-    textNode.fontSize = currentFontSize;
-
+  // Fixed: the old loop could jump past the minimum (e.g. 74 -> 39 with a 5px step)
+  // and report "not fitted" without ever testing the minimum size itself.
+  let size = safeMax;
+  while (true) {
+    textNode.fontSize = size;
     if (textNode.height <= targetHeight) {
-      isFitting = true;
-      break;
+      return { finalSize: size, fitted: true };
     }
+    if (size <= safeMin) break;
 
-    if (resizeMethodType === 'specific') {
-      currentFontSize -= safeStep;
-    } else {
-      const nextSize = Math.round(currentFontSize * (1 - safeStep / 100));
-      currentFontSize = nextSize < currentFontSize ? nextSize : currentFontSize - 1;
-    }
+    const next =
+      resizeMethodType === 'specific'
+        ? size - safeStep
+        : Math.round(size * (1 - safeStep / 100));
+    size = Math.max(safeMin, next < size ? next : size - 1);
   }
 
-  if (!isFitting) {
-    textNode.fontSize = safeMin;
-    return { finalSize: safeMin, fitted: false };
+  textNode.fontSize = safeMin;
+  return { finalSize: safeMin, fitted: false };
+}
+
+function report(ok: boolean, message: string): void {
+  figma.ui.postMessage({ type: 'operation-result', ok, message });
+}
+
+async function createMaster(msg: any): Promise<void> {
+  const selection = figma.currentPage.selection;
+  if (selection.length !== 1 || selection[0].type !== 'TEXT') {
+    figma.notify('Please select exactly one text layer.', { error: true });
+    report(false, 'Select exactly one text layer.');
+    return;
   }
 
-  return { finalSize: currentFontSize, fitted: true };
+  const textNode = selection[0];
+  const targetWidth = Math.max(1, Math.round(textNode.width));
+  const targetHeight = Math.max(1, Math.round(textNode.height));
+  const maxFontSize = readMaxFontSize(textNode);
+  const minFontSize = Number(msg.minFontSize) || 12;
+  const stepValue = Number(msg.stepValue) || 2;
+  const resizeMethodType = msg.resizeMethodType === 'specific' ? 'specific' : 'percentage';
+  const enableHyphenation = Boolean(msg.enableHyphenation);
+
+  const bounds = textNode.absoluteBoundingBox;
+  const parent =
+    textNode.parent && 'appendChild' in textNode.parent ? textNode.parent : figma.currentPage;
+  // Keep the master at the original layer position (matters inside auto layout).
+  const originalIndex = (parent as ChildrenMixin).children.indexOf(textNode);
+
+  const textClone = textNode.clone();
+  textClone.x = 0;
+  textClone.y = 0;
+
+  if (msg.rerunOnMaster) {
+    await fitTextNode(
+      textClone,
+      maxFontSize,
+      minFontSize,
+      targetHeight,
+      resizeMethodType,
+      stepValue,
+      enableHyphenation
+    );
+  }
+
+  const container = figma.createComponent();
+  container.name = `${textNode.name || 'Title'}/Dynamic Resizer Master`;
+  if (originalIndex >= 0) {
+    parent.insertChild(originalIndex, container);
+  } else {
+    parent.appendChild(container);
+  }
+  container.resizeWithoutConstraints(targetWidth, targetHeight);
+
+  if (parent === figma.currentPage && bounds) {
+    container.x = bounds.x;
+    container.y = bounds.y;
+  } else {
+    container.x = textNode.x;
+    container.y = textNode.y;
+  }
+
+  container.appendChild(textClone);
+
+  container.setPluginData('targetWidth', targetWidth.toString());
+  container.setPluginData('targetHeight', targetHeight.toString());
+  container.setPluginData('maxFontSize', maxFontSize.toString());
+  container.setPluginData('minFontSize', minFontSize.toString());
+  container.setPluginData('resizeMethodType', resizeMethodType);
+  container.setPluginData('stepValue', stepValue.toString());
+  container.setPluginData('enableHyphenation', enableHyphenation ? 'true' : 'false');
+  container.setPluginData('textLayerName', textClone.name); // lets bulk-fit find the right layer
+
+  textNode.remove();
+  figma.currentPage.selection = [container];
+  figma.commitUndo();
+
+  const message = `Master created (${targetWidth}×${targetHeight}px locked).`;
+  figma.notify(message, { timeout: 2500 });
+  report(true, message);
+  if (msg.autoClose) figma.closePlugin();
+}
+
+async function applyBulk(msg: any): Promise<void> {
+  const selection = figma.currentPage.selection;
+  let fixCount = 0;
+  let warningCount = 0;
+  let skippedCount = 0;
+  let noMasterData = 0;
+
+  for (const node of selection) {
+    if (node.type !== 'INSTANCE' || !node.mainComponent) {
+      skippedCount++;
+      continue;
+    }
+
+    const master = node.mainComponent;
+    const targetHeight = parseFloat(master.getPluginData('targetHeight') || '0');
+    const maxFontSize = parseFloat(master.getPluginData('maxFontSize') || '0');
+    const minFontSize = parseFloat(master.getPluginData('minFontSize') || '0');
+    const stepValue = parseFloat(master.getPluginData('stepValue') || '0');
+    const resizeMethodType = master.getPluginData('resizeMethodType') || 'percentage';
+    const enableHyphenation = master.getPluginData('enableHyphenation') === 'true';
+    const layerName = master.getPluginData('textLayerName');
+
+    if (!targetHeight || !maxFontSize || !minFontSize) {
+      noMasterData++;
+      continue;
+    }
+
+    // Prefer the layer the master was built from; fall back to the first text layer.
+    const foundNode =
+      (layerName && node.findOne((n) => n.type === 'TEXT' && n.name === layerName)) ||
+      node.findOne((n) => n.type === 'TEXT');
+    if (!foundNode || foundNode.type !== 'TEXT') {
+      skippedCount++;
+      continue;
+    }
+
+    const result = await fitTextNode(
+      foundNode,
+      maxFontSize,
+      minFontSize,
+      targetHeight,
+      resizeMethodType,
+      stepValue,
+      enableHyphenation
+    );
+    if (!result.fitted) warningCount++;
+    fixCount++;
+  }
+
+  figma.commitUndo();
+
+  if (fixCount === 0) {
+    const why =
+      noMasterData > 0
+        ? 'These instances have no Master data. Create a Master first.'
+        : 'No text layers found to fit.';
+    figma.notify(why, { error: true });
+    report(false, why);
+    return;
+  }
+
+  const notes = [
+    skippedCount > 0 ? `${skippedCount} skipped` : '',
+    noMasterData > 0 ? `${noMasterData} without Master data` : '',
+  ].filter(Boolean);
+  const noteText = notes.length ? ` (${notes.join(', ')})` : '';
+
+  if (warningCount > 0) {
+    const message = `Fitted ${fixCount}. ${warningCount} hit the minimum font floor${noteText}.`;
+    figma.notify(message, { error: true, timeout: 3500 });
+    report(false, message);
+  } else {
+    const message = `Auto-fitted ${fixCount} instance${fixCount === 1 ? '' : 's'} cleanly${noteText}.`;
+    figma.notify(message, { timeout: 2500 });
+    report(true, message);
+  }
+
+  if (msg.autoClose) figma.closePlugin();
 }
 
 figma.ui.onmessage = async (msg) => {
-  if (msg.type === 'ui-ready') {
-    broadcastSelectionState();
-    return;
-  }
-
-  if (msg.type === 'create-master') {
-    const selection = figma.currentPage.selection;
-    if (selection.length !== 1 || selection[0].type !== 'TEXT') {
-      figma.notify('Please select exactly one text layer.', { error: true });
-      return;
-    }
-
-    const textNode = selection[0];
-    const targetWidth = Math.max(1, Math.round(textNode.width));
-    const targetHeight = Math.max(1, Math.round(textNode.height));
-    const maxFontSize =
-      typeof textNode.fontSize === 'number' ? Math.round(textNode.fontSize) : 16;
-    const minFontSize = Number(msg.minFontSize) || 12;
-    const stepValue = Number(msg.stepValue) || 2;
-    const resizeMethodType = msg.resizeMethodType === 'specific' ? 'specific' : 'percentage';
-    const enableHyphenation = Boolean(msg.enableHyphenation);
-
-    const bounds = textNode.absoluteBoundingBox;
-    const parent =
-      textNode.parent && 'appendChild' in textNode.parent
-        ? textNode.parent
-        : figma.currentPage;
-
-    const textClone = textNode.clone();
-    textClone.x = 0;
-    textClone.y = 0;
-
-    if (msg.rerunOnMaster) {
-      await fitTextNode(
-        textClone,
-        maxFontSize,
-        minFontSize,
-        targetHeight,
-        resizeMethodType,
-        stepValue,
-        enableHyphenation
+  try {
+    if (msg.type === 'ui-ready') {
+      broadcastSelectionState();
+    } else if (msg.type === 'resize-ui') {
+      // Previously missing: the UI sent this, but nothing handled it.
+      figma.ui.resize(
+        clamp(Math.round(Number(msg.width) || DEFAULT_WIDTH), MIN_W, MAX_W),
+        clamp(Math.round(Number(msg.height) || DEFAULT_HEIGHT), MIN_H, MAX_H)
       );
+    } else if (msg.type === 'create-master') {
+      await createMaster(msg);
+    } else if (msg.type === 'apply-bulk-constraints') {
+      await applyBulk(msg);
     }
-
-    const container = figma.createComponent();
-    container.name = `${textNode.name || 'Title'}/Dynamic Resizer Master`;
-    parent.appendChild(container);
-    container.resizeWithoutConstraints(targetWidth, targetHeight);
-
-    if (parent === figma.currentPage && bounds) {
-      container.x = bounds.x;
-      container.y = bounds.y;
-    } else {
-      container.x = textNode.x;
-      container.y = textNode.y;
-    }
-
-    container.appendChild(textClone);
-
-    container.setPluginData('targetWidth', targetWidth.toString());
-    container.setPluginData('targetHeight', targetHeight.toString());
-    container.setPluginData('maxFontSize', maxFontSize.toString());
-    container.setPluginData('minFontSize', minFontSize.toString());
-    container.setPluginData('resizeMethodType', resizeMethodType);
-    container.setPluginData('stepValue', stepValue.toString());
-    container.setPluginData('enableHyphenation', enableHyphenation ? 'true' : 'false');
-
-    textNode.remove();
-    figma.currentPage.selection = [container];
-
-    figma.notify(`Master created (${targetWidth}x${targetHeight}px locked).`, { timeout: 2500 });
-
-    if (msg.autoClose) {
-      figma.closePlugin();
-    }
-    return;
-  }
-
-  if (msg.type === 'apply-bulk-constraints') {
-    const selection = figma.currentPage.selection;
-    let fixCount = 0;
-    let warningCount = 0;
-    let skippedCount = 0;
-
-    for (const node of selection) {
-      if (node.type !== 'INSTANCE' || !node.mainComponent) {
-        skippedCount++;
-        continue;
-      }
-
-      const master = node.mainComponent;
-      const targetHeight = parseFloat(master.getPluginData('targetHeight') || '0');
-      const maxFontSize = parseFloat(master.getPluginData('maxFontSize') || '0');
-      const minFontSize = parseFloat(master.getPluginData('minFontSize') || '0');
-      const stepValue = parseFloat(master.getPluginData('stepValue') || '0');
-      const resizeMethodType = master.getPluginData('resizeMethodType') || 'percentage';
-      const enableHyphenation = master.getPluginData('enableHyphenation') === 'true';
-
-      if (!targetHeight || !maxFontSize || !minFontSize) {
-        skippedCount++;
-        continue;
-      }
-
-      const foundNode = node.findOne((n) => n.type === 'TEXT');
-      if (!foundNode || foundNode.type !== 'TEXT') {
-        skippedCount++;
-        continue;
-      }
-      const textNode: TextNode = foundNode;
-
-      const result = await fitTextNode(
-        textNode,
-        maxFontSize,
-        minFontSize,
-        targetHeight,
-        resizeMethodType,
-        stepValue,
-        enableHyphenation
-      );
-
-      if (!result.fitted) {
-        warningCount++;
-      }
-      fixCount++;
-    }
-
-    const skippedNote = skippedCount > 0 ? ` (${skippedCount} non-instance skipped)` : '';
-
-    if (warningCount > 0) {
-      figma.notify(
-        `Fitted ${fixCount} instance(s). ${warningCount} hit the minimum font floor${skippedNote}.`,
-        { error: true, timeout: 3500 }
-      );
-    } else {
-      figma.notify(`Auto-fitted ${fixCount} instance(s) cleanly${skippedNote}.`, {
-        timeout: 2500,
-      });
-    }
-
-    if (msg.autoClose) {
-      figma.closePlugin();
-    }
+  } catch (err) {
+    // e.g. a missing font makes loadFontAsync throw; without this the UI hangs silently.
+    const detail = err instanceof Error ? err.message : String(err);
+    figma.notify(`Something went wrong: ${detail}`, { error: true, timeout: 4000 });
+    report(false, `Something went wrong: ${detail}`);
   }
 };
