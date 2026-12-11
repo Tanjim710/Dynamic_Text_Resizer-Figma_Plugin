@@ -1,458 +1,473 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Dynamic Text Resizer</title>
-  <style>
-    * {
-      box-sizing: border-box;
-    }
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Dynamic Text Resizer</title>
+<style>
+  :root {
+    --bg:#fff; --surface:#f6f7f9; --border:#e1e4e8; --border-strong:#c9ced5;
+    --text:#16191d; --text-2:#5b636d;
+    --accent:#0a6ad4; --accent-hover:#0858b0; --accent-soft:#e8f1fd;
+    --ok-bg:#e6f6ec; --ok-text:#11693a; --info-bg:#e8f1fd; --info-text:#0a56a8;
+    --idle-bg:#eff0f2; --idle-text:#444b54;
+    --err:#c0261c; --err-bg:#fdeceb;
+    --focus:0 0 0 2px #fff, 0 0 0 4px var(--accent);
+    --r:6px; --t:160ms cubic-bezier(.2,.7,.2,1);
+  }
+  html.figma-dark {
+    --bg:#2c2c2c; --surface:#383838; --border:#4a4a4a; --border-strong:#5e5e5e;
+    --text:#f2f2f2; --text-2:#b4b8be;
+    --accent:#2f8cf0; --accent-hover:#4a9cf3; --accent-soft:#1d3552;
+    --ok-bg:#183a28; --ok-text:#7fdba5; --info-bg:#1d3552; --info-text:#8cc2ff;
+    --idle-bg:#404040; --idle-text:#d0d3d8; --err:#ff8a80; --err-bg:#4a2523;
+    --focus:0 0 0 2px #2c2c2c, 0 0 0 4px var(--accent);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:var(--bg);color:var(--text);overflow:hidden;
+    font:12px/1.4 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+    -webkit-font-smoothing:antialiased;user-select:none}
+  input{font:inherit;user-select:text}
+  button{font:inherit;color:inherit}
+  .hidden{display:none!important}
+  .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  :focus-visible{outline:none;box-shadow:var(--focus);border-radius:var(--r)}
+  .app{height:100%;display:flex;flex-direction:column}
+  .scroll{flex:1;min-height:0;overflow-y:auto}
+  .foot{flex:none;display:flex;flex-direction:column;gap:8px;padding:10px 14px 14px;border-top:1px solid var(--border);background:var(--bg)}
+  .selcount{font-size:12px;color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  #content{padding:12px 14px 16px;display:flex;flex-direction:column;gap:12px}
+  svg.i{width:14px;height:14px;flex:none;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 
-    html,
-    body {
-      margin: 0;
-      padding: 0;
-      width: 100%;
-      height: 100%;
-      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      font-size: 12px;
-      color: #1e1e1e;
-      background: #ffffff;
-    }
+  /* header */
+  .head{display:flex;align-items:center;gap:10px;min-width:0}
+  .badge{flex:none;white-space:nowrap}
+  .badge{display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:var(--r);
+    font-weight:600;font-size:12px;background:var(--idle-bg);color:var(--idle-text);transition:background var(--t),color var(--t)}
+  .badge[data-tone=setup]{background:var(--ok-bg);color:var(--ok-text)}
+  .badge[data-tone=fix]{background:var(--info-bg);color:var(--info-text)}
+  .badge .dot{width:6px;height:6px;border-radius:50%;background:currentColor}
+  .badge .sub{font-weight:500;opacity:.85}
+  .switch-row{display:inline-flex;align-items:center;gap:7px;cursor:pointer;color:var(--text-2);font-size:12px;min-height:28px;white-space:nowrap}
+  .switch{position:relative;width:28px;height:16px;border-radius:99px;background:var(--border-strong);transition:background var(--t);flex:none}
+  .switch::after{content:"";position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:#fff;transition:transform var(--t)}
+  .switch-row input:checked + .switch{background:var(--text)}
+  html.figma-dark .switch-row input:checked + .switch{background:var(--accent)}
+  .switch-row input:checked + .switch::after{transform:translateX(12px)}
+  .switch-row input:focus-visible + .switch{box-shadow:var(--focus)}
 
-    .app {
-      display: flex;
-      flex-direction: column;
-      min-height: 100%;
-      padding: 12px 14px;
-      gap: 10px;
-    }
+  /* cards & labels */
+  .card{border:1px solid var(--border);border-radius:8px;padding:12px}
+  .label{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--text-2)}
+  .hint{font-size:11px;color:var(--text-2);line-height:1.35}
 
-    .header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      padding-bottom: 8px;
-      border-bottom: 1px solid #e6e6e6;
-    }
+  /* preview */
+  .stage{margin-top:8px;background:var(--surface);border-radius:var(--r);padding:12px;display:flex;align-items:center;gap:14px}
+  .wire{position:relative;flex:none;border:1.5px solid #8c95a0;background:var(--bg);transition:width .2s,height .2s}
+  .wire i{position:absolute;width:6px;height:6px;background:var(--bg);border:1.3px solid #5c6570}
+  .wire i:nth-of-type(1){top:-4px;left:-4px}.wire i:nth-of-type(2){top:-4px;right:-4px}
+  .wire i:nth-of-type(3){bottom:-4px;left:-4px}.wire i:nth-of-type(4){bottom:-4px;right:-4px}
+  .dim{position:absolute;top:-10px;left:50%;transform:translateX(-50%);background:#4d5560;color:#fff;font-size:11px;font-weight:600;padding:1px 6px;border-radius:4px;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .range{flex:1;min-width:0}
+  .range-top{display:flex;justify-content:space-between;font-size:11px;color:var(--text-2);margin-bottom:6px;font-variant-numeric:tabular-nums}
+  .range-top b{color:var(--text);font-weight:600}
+  .track{position:relative;height:8px;border-radius:99px;background:var(--border)}
+  .fill{position:absolute;top:0;bottom:0;right:0;border-radius:99px;background:var(--accent);transition:left var(--t)}
+  .range-sum{margin-top:8px;font-size:12px;line-height:1.35}
+  .range-sum b{font-weight:600}
+  .target{margin-top:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
-    .title {
-      font-size: 13px;
-      font-weight: 600;
-      margin: 0;
-    }
+  /* controls */
+  .grid{display:grid;grid-template-columns:1fr 1.25fr;gap:0}
+  .grid > div{padding:0 12px}.grid > div:first-child{padding-left:0;border-right:1px solid var(--border)}
+  .grid > div:last-child{padding-right:0}
+  .field{margin-top:8px;display:flex;align-items:center;gap:6px}
+  .stepper{display:inline-flex;align-items:center;height:32px;border:1px solid var(--border-strong);border-radius:var(--r);background:var(--bg);overflow:hidden}
+  .stepper:focus-within{box-shadow:var(--focus)}
+  .stepper.bad{border-color:var(--err)}
+  .stepper button{width:30px;height:100%;border:0;background:none;cursor:pointer;display:grid;place-items:center;transition:background var(--t)}
+  .stepper button:hover{background:var(--surface)}
+  .stepper button:active{background:var(--border)}
+  .stepper button:focus-visible{box-shadow:inset 0 0 0 2px var(--accent);border-radius:0}
+  .stepper input{width:40px;height:100%;border:0;outline:0;text-align:center;background:none;color:var(--text);font-weight:600;font-variant-numeric:tabular-nums;-moz-appearance:textfield;appearance:textfield}
+  .stepper input::-webkit-inner-spin-button,.stepper input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+  .unit{color:var(--text-2)}
+  .seg{display:inline-flex;height:32px;padding:2px;background:var(--surface);border:1px solid var(--border);border-radius:var(--r)}
+  .seg button{border:0;background:none;padding:0 9px;border-radius:4px;color:var(--text-2);font-weight:500;cursor:pointer;transition:background var(--t),color var(--t)}
+  .seg button[aria-checked=true]{background:var(--bg);color:var(--text);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.14)}
+  .seg button:focus-visible{box-shadow:var(--focus)}
+  .err{display:flex;gap:5px;align-items:flex-start;margin-top:6px;font-size:11px;color:var(--err);line-height:1.3}
+  .err svg{margin-top:1px;width:12px;height:12px}
 
-    .toggle-wrap {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      font-size: 11px;
-      color: #444444;
-      cursor: pointer;
-      user-select: none;
-    }
+  /* options */
+  .opts{display:flex;flex-direction:column;gap:8px}
+  .chk{display:flex;gap:8px;align-items:flex-start;cursor:pointer}
+  .chk input{margin-top:2px;width:14px;height:14px;accent-color:var(--text);cursor:pointer;flex:none}
+  html.figma-dark .chk input{accent-color:var(--accent)}
+  .chk b{display:block;font-weight:600;font-size:12px}
+  .chk span{font-size:11px;color:var(--text-2)}
 
-    .view {
-      display: none;
-      flex-direction: column;
-      flex: 1;
-      gap: 10px;
-    }
+  /* buttons */
+  .btn{display:flex;width:100%;align-items:center;justify-content:center;gap:7px;height:36px;border:0;border-radius:var(--r);
+    background:var(--accent);color:#fff;font-weight:600;font-size:12px;cursor:pointer;transition:background var(--t),transform 90ms}
+  .btn:hover{background:var(--accent-hover)}
+  .btn:active{transform:translateY(1px) scale(.99)}
+  .btn:focus-visible{box-shadow:var(--focus)}
+  .btn[disabled]{opacity:.45;cursor:not-allowed;transform:none}
+  .btn.busy{cursor:progress}
+  .spin{width:13px;height:13px;border-radius:50%;border:2px solid rgba(255,255,255,.4);border-top-color:#fff;animation:sp .7s linear infinite}
+  @keyframes sp{to{transform:rotate(360deg)}}
 
-    .view.active {
-      display: flex;
-    }
+  /* correction */
+  .meta{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+  .meta div{display:flex;gap:7px;align-items:center;color:var(--text-2)}
+  .meta strong{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
+  .chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:10px}
+  .chip{padding:2px 8px;border-radius:99px;background:var(--surface);border:1px solid var(--border);font-size:11px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .title{font-size:13px;font-weight:600}
 
-    .meta-card {
-      background: #f5f5f5;
-      border: 1px solid #e5e5e5;
-      border-radius: 6px;
-      padding: 8px 10px;
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
+  /* empty */
+  .empty{display:flex;flex-direction:column;gap:8px}
+  .how{display:flex;gap:10px;align-items:flex-start;padding:10px;border:1px dashed var(--border-strong);border-radius:8px}
+  .how .ic{width:24px;height:24px;border-radius:6px;background:var(--surface);display:grid;place-items:center;flex:none}
+  .how b{display:block;font-weight:600}
 
-    .meta-row {
-      display: flex;
-      justify-content: space-between;
-      gap: 8px;
-      font-size: 11px;
-    }
+  /* status */
+  .status{display:flex;gap:7px;align-items:flex-start;padding:8px 10px;border-radius:var(--r);font-size:12px;background:var(--ok-bg);color:var(--ok-text)}
+  .status[data-tone=error]{background:var(--err-bg);color:var(--err)}
 
-    .meta-label {
-      color: #666666;
-    }
-
-    .meta-value {
-      font-weight: 600;
-      color: #1e1e1e;
-      text-align: right;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-
-    .grid-2 {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
-    }
-
-    .field {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
-
-    .field label {
-      font-size: 11px;
-      font-weight: 500;
-      color: #333333;
-    }
-
-    input[type="number"],
-    select {
-      width: 100%;
-      height: 30px;
-      padding: 0 8px;
-      border: 1px solid #cccccc;
-      border-radius: 6px;
-      font-size: 12px;
-      background: #ffffff;
-      color: #1e1e1e;
-    }
-
-    input[type="number"]:focus,
-    select:focus {
-      outline: none;
-      border-color: #18a0fb;
-    }
-
-    .checkbox-row {
-      display: flex;
-      align-items: flex-start;
-      gap: 8px;
-      padding: 6px 8px;
-      border-radius: 6px;
-      background: #fafafa;
-      border: 1px solid #ececec;
-      cursor: pointer;
-    }
-
-    .checkbox-row input[type="checkbox"] {
-      margin-top: 2px;
-      cursor: pointer;
-    }
-
-    .checkbox-text {
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
-    }
-
-    .checkbox-title {
-      font-size: 11px;
-      font-weight: 600;
-      color: #1e1e1e;
-    }
-
-    .checkbox-hint {
-      font-size: 10px;
-      color: #666666;
-      line-height: 1.35;
-    }
-
-    .instance-list {
-      max-height: 54px;
-      overflow-y: auto;
-      font-size: 11px;
-      color: #444444;
-      background: #fafafa;
-      border: 1px solid #eaeaea;
-      border-radius: 6px;
-      padding: 6px 8px;
-    }
-
-    .instance-list div {
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      line-height: 1.4;
-    }
-
-    .notice {
-      font-size: 10px;
-      color: #666666;
-      line-height: 1.35;
-    }
-
-    .footer {
-      margin-top: auto;
-      padding-top: 4px;
-      display: flex;
-      gap: 8px;
-    }
-
-    button.primary {
-      width: 100%;
-      height: 32px;
-      border: none;
-      border-radius: 6px;
-      background: #18a0fb;
-      color: #ffffff;
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
-    }
-
-    button.primary:hover {
-      background: #0d8de3;
-    }
-
-    button.primary:active {
-      background: #0978c2;
-    }
-  </style>
+  .grip{position:fixed;right:3px;bottom:3px;width:16px;height:16px;cursor:nwse-resize;opacity:.5;touch-action:none;
+    background:linear-gradient(135deg,transparent 50%,var(--text-2) 50%,var(--text-2) 60%,transparent 60%,transparent 74%,var(--text-2) 74%,var(--text-2) 84%,transparent 84%)}
+  .grip:hover{opacity:1}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important;animation-duration:1.5s!important}}
+</style>
 </head>
 <body>
-  <div class="app">
-    <div class="header">
-      <h1 class="title">Dynamic Text Resizer</h1>
-      <label class="toggle-wrap" title="Close plugin automatically after applying">
-        <input type="checkbox" id="autoClose" />
-        <span>Auto-close</span>
-      </label>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-master" viewBox="0 0 16 16"><path d="M8 1.5 14.5 8 8 14.5 1.5 8z"/><path d="M8 5v6M5 8h6"/></symbol>
+  <symbol id="i-fit" viewBox="0 0 16 16"><path d="M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4M5.5 8h5"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 16 16"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M2 8h12M8 2c2 2 2 10 0 12M8 2c-2 2-2 10 0 12"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 5v3.5M8 11h.01"/></symbol>
+  <symbol id="i-check" viewBox="0 0 16 16"><path d="m3 8.5 3.2 3L13 4.5"/></symbol>
+  <symbol id="i-text" viewBox="0 0 16 16"><path d="M3 4V3h10v1M8 3v10M6 13h4"/></symbol>
+  <symbol id="i-comp" viewBox="0 0 16 16"><path d="M8 2 10 6 8 10 6 6zM2 8l4-2 4 2-4 2zM8 14l-2-4 2-4 2 4z" transform="translate(0 .5)"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 16 16"><path d="M3.5 8h9"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 16 16"><path d="M3.5 8h9M8 3.5v9"/></symbol>
+</svg>
+
+<div class="app"><div class="scroll"><main id="content">
+
+  <header class="head">
+    <div class="badge" id="badge" data-tone="idle" role="status" aria-live="polite">
+      <span class="dot" aria-hidden="true"></span><span id="modeTitle">Ready</span>
+    </div>
+    <span class="selcount" id="modeSub"></span>
+  </header>
+
+  <!-- SETUP -->
+  <section id="setupView" class="hidden" aria-label="Master setup">
+    <div class="card">
+      <div class="label">Target bounds &amp; font range</div>
+      <div class="stage">
+        <div class="wire" id="wire" style="width:96px;height:56px" aria-hidden="true">
+          <i></i><i></i><i></i><i></i><span class="dim" id="dimPill">&mdash;</span>
+        </div>
+        <div class="range">
+          <div class="range-top"><span>Min <b id="rMin">40px</b></span><span>Max <b id="rMax">&mdash;</b> (current)</span></div>
+          <div class="track" role="img" id="track" aria-label="Allowed font size range"><div class="fill" id="fill" style="left:30%"></div></div>
+          <div class="range-sum" id="rangeSum">&nbsp;</div>
+        </div>
+      </div>
+      <div class="hint target" id="previewFooter">Target: Text layer</div>
     </div>
 
-    <!-- Setup Mode: Single Text Layer -->
-    <div id="view-setup" class="view">
-      <div class="meta-card">
-        <div class="meta-row">
-          <span class="meta-label">Layer</span>
-          <span class="meta-value" id="setupLayerName">Text Layer</span>
+    <div class="card" style="margin-top:12px">
+      <div class="grid">
+        <div>
+          <label class="label" for="minFontSize">Minimum size</label>
+          <div class="field">
+            <div class="stepper" id="minBox">
+              <button type="button" id="minDec" aria-label="Decrease minimum size"><svg class="i"><use href="#i-minus"/></svg></button>
+              <input type="number" id="minFontSize" value="40" min="1" step="1" inputmode="numeric" aria-describedby="minHelp" />
+              <button type="button" id="minInc" aria-label="Increase minimum size"><svg class="i"><use href="#i-plus"/></svg></button>
+            </div>
+            <span class="unit">px</span>
+          </div>
+          <div class="hint" style="margin-top:6px" id="minHelp">Text never shrinks below this.</div>
+          <div class="err hidden" id="minErr" role="alert"><svg class="i"><use href="#i-alert"/></svg><span></span></div>
         </div>
-        <div class="meta-row">
-          <span class="meta-label">Locked Bounds</span>
-          <span class="meta-value" id="setupBounds">0 × 0 px</span>
+        <div>
+          <label class="label" for="stepValue">Resize step</label>
+          <div class="field">
+            <div class="stepper" id="stepBox">
+              <button type="button" id="stepDec" aria-label="Decrease resize step"><svg class="i"><use href="#i-minus"/></svg></button>
+              <input type="number" id="stepValue" value="2" min="1" step="1" inputmode="numeric" aria-describedby="stepHelp" />
+              <button type="button" id="stepInc" aria-label="Increase resize step"><svg class="i"><use href="#i-plus"/></svg></button>
+            </div>
+            <div class="seg" role="radiogroup" aria-label="Step unit">
+              <button type="button" id="unitPx" role="radio" aria-checked="false">px</button>
+              <button type="button" id="unitPct" role="radio" aria-checked="true">%</button>
+            </div>
+          </div>
+          <div class="hint" style="margin-top:6px" id="stepHelp">Each pass shrinks by 2%.</div>
+          <div class="err hidden" id="stepErr" role="alert"><svg class="i"><use href="#i-alert"/></svg><span></span></div>
         </div>
-      </div>
-
-      <div class="grid-2">
-        <div class="field">
-          <label for="minFontSize">Min Font Size (px)</label>
-          <input type="number" id="minFontSize" min="1" max="200" value="14" />
-        </div>
-        <div class="field">
-          <label for="resizeMethod">Step Mode</label>
-          <select id="resizeMethod">
-            <option value="percentage" selected>Percentage (%)</option>
-            <option value="specific">Fixed Step (px)</option>
-          </select>
-        </div>
-      </div>
-
-      <div class="field">
-        <label for="stepValue" id="stepValueLabel">Step Amount (%)</label>
-        <input type="number" id="stepValue" min="1" max="90" value="5" />
-      </div>
-
-      <label class="checkbox-row" for="enableHyphenation">
-        <input type="checkbox" id="enableHyphenation" />
-        <div class="checkbox-text">
-          <span class="checkbox-title">Smart hyphenation on long words</span>
-          <span class="checkbox-hint">
-            Opt-in: inserts connecting hyphens at sensible break points when unbroken words exceed line limits.
-          </span>
-        </div>
-      </label>
-
-      <label class="checkbox-row" for="rerunOnMaster">
-        <input type="checkbox" id="rerunOnMaster" checked />
-        <div class="checkbox-text">
-          <span class="checkbox-title">Auto-fit master text immediately</span>
-          <span class="checkbox-hint">
-            Apply the height rule right away when creating the Master Component.
-          </span>
-        </div>
-      </label>
-
-      <div class="footer">
-        <button id="createMasterBtn" class="primary" type="button">Lock &amp; Create Master</button>
-      </div>
-    </div>
-
-    <!-- Correction Mode: One or More Component Instances -->
-    <div id="view-correction" class="view">
-      <div class="meta-card">
-        <div class="meta-row">
-          <span class="meta-label">Selection</span>
-          <span class="meta-value" id="correctionCount">0 Instances</span>
-        </div>
-        <div class="meta-row">
-          <span class="meta-label">Master Target</span>
-          <span class="meta-value" id="correctionTarget">N/A</span>
-        </div>
-      </div>
-
-      <div id="instanceList" class="instance-list"></div>
-      <div id="ignoredNotice" class="notice"></div>
-
-      <div class="footer">
-        <button id="bulkFitBtn" class="primary" type="button">Run Bulk Auto-Fit</button>
       </div>
     </div>
 
-    <!-- Multi-Text Mode -->
-    <div id="view-multi-text" class="view">
-      <div class="meta-card">
-        <div class="meta-row">
-          <span class="meta-label">Multiple Text Layers</span>
-          <span class="meta-value" id="multiTextCount">0 Selected</span>
-        </div>
-      </div>
-      <div class="notice">
-        Select a single plain text layer to lock Master bounds, or select component instances to run Bulk Auto-Fit.
-      </div>
+    <div class="opts" style="margin-top:12px">
+      <label class="chk"><input type="checkbox" id="rerunMaster" checked />
+        <div><b>Re-run on Master</b><span>Verify fit immediately after locking</span></div></label>
+      <label class="chk"><input type="checkbox" id="enableHyphenation" />
+        <div><b>Smart hyphenation on long words</b><span>Adds break points to long unbroken strings</span></div></label>
     </div>
 
-    <!-- Empty / Unsupported Selection Mode -->
-    <div id="view-empty" class="view">
-      <div class="notice">
-        Select one text layer to create a Master Component, or select component instances to auto-fit localized text.
+  </section>
+
+  <!-- CORRECTION -->
+  <section id="correctionView" class="hidden" aria-label="Bulk correction">
+    <div class="card">
+      <div class="title" id="correctionTitle">1 instance selected</div>
+      <div class="meta">
+        <div><svg class="i"><use href="#i-lock"/></svg><span>Locked target&nbsp;<strong id="correctionBounds">&mdash;</strong></span></div>
+        <div id="langRow" class="hidden"><svg class="i"><use href="#i-globe"/></svg><span>Languages&nbsp;<strong id="correctionLangs"></strong></span></div>
       </div>
+      <div class="chips" id="chips"></div>
+      <p class="hint" style="margin-top:10px">Shrinks each instance step by step until its text fits the target, never below the Master&rsquo;s minimum.</p>
     </div>
-  </div>
+  </section>
 
-  <script>
-    const views = {
-      setup: document.getElementById('view-setup'),
-      correction: document.getElementById('view-correction'),
-      'multi-text': document.getElementById('view-multi-text'),
-      empty: document.getElementById('view-empty'),
-    };
+  <!-- EMPTY -->
+  <section id="emptyView" class="empty" aria-label="Nothing selected">
+    <div class="how"><span class="ic"><svg class="i"><use href="#i-text"/></svg></span>
+      <div><b>Select 1 text layer</b><span class="hint">Lock its bounds into a Master Component.</span></div></div>
+    <div class="how"><span class="ic"><svg class="i"><use href="#i-comp"/></svg></span>
+      <div><b>Select 1+ component instances</b><span class="hint">Auto-fit translated copy to the Master&rsquo;s bounds.</span></div></div>
+  </section>
 
-    const autoCloseEl = document.getElementById('autoClose');
-    const setupLayerNameEl = document.getElementById('setupLayerName');
-    const setupBoundsEl = document.getElementById('setupBounds');
-    const minFontSizeEl = document.getElementById('minFontSize');
-    const resizeMethodEl = document.getElementById('resizeMethod');
-    const stepValueEl = document.getElementById('stepValue');
-    const stepValueLabelEl = document.getElementById('stepValueLabel');
-    const enableHyphenationEl = document.getElementById('enableHyphenation');
-    const rerunOnMasterEl = document.getElementById('rerunOnMaster');
-    const createMasterBtn = document.getElementById('createMasterBtn');
+  <div class="status hidden" id="status" role="status" aria-live="polite"><svg class="i"><use href="#i-check"/></svg><span></span></div>
+</main></div>
+  <footer class="foot hidden" id="foot">
+    <label class="switch-row" title="Closes the plugin after a successful run">
+      <input type="checkbox" id="autoCloseToggle" class="vh" role="switch" checked />
+      <span class="switch" aria-hidden="true"></span><span>Auto-close on success</span>
+    </label>
+    <button type="button" class="btn hidden" id="createMasterBtn">
+      <svg class="i"><use href="#i-master"/></svg><span class="lbl">Lock &amp; Create Master</span>
+    </button>
+    <button type="button" class="btn hidden" id="runBulkFixBtn">
+      <svg class="i"><use href="#i-fit"/></svg><span class="lbl">Run Bulk Auto-Fit</span>
+    </button>
+  </footer>
+</div>
+<div class="grip" id="grip" title="Drag to resize window" aria-hidden="true"></div>
 
-    const correctionCountEl = document.getElementById('correctionCount');
-    const correctionTargetEl = document.getElementById('correctionTarget');
-    const instanceListEl = document.getElementById('instanceList');
-    const ignoredNoticeEl = document.getElementById('ignoredNotice');
-    const bulkFitBtn = document.getElementById('bulkFitBtn');
-    const multiTextCountEl = document.getElementById('multiTextCount');
+<script>
+const $ = id => document.getElementById(id);
+const views = { setup: $('setupView'), correction: $('correctionView'), empty: $('emptyView') };
+const minIn = $('minFontSize'), stepIn = $('stepValue');
+let maxFont = 130, method = 'percentage', busyTimer = null, lastH = 0;
 
-    function setActiveView(mode) {
-      Object.keys(views).forEach((key) => {
-        views[key].classList.toggle('active', key === mode);
-      });
-    }
+const post = pluginMessage => parent.postMessage({ pluginMessage }, '*');
+const num = (el, d) => { const v = parseFloat(el.value); return Number.isFinite(v) ? v : d; };
 
-    resizeMethodEl.addEventListener('change', () => {
-      if (resizeMethodEl.value === 'specific') {
-        stepValueLabelEl.textContent = 'Step Amount (px)';
-        if (Number(stepValueEl.value) > 20) {
-          stepValueEl.value = '2';
-        }
-      } else {
-        stepValueLabelEl.textContent = 'Step Amount (%)';
-        if (Number(stepValueEl.value) <= 2) {
-          stepValueEl.value = '5';
-        }
-      }
-    });
+/* ---------- validation + live summary ---------- */
+function stepsNeeded(min, step) {
+  if (method === 'percentage') {
+    const f = 1 - step / 100;
+    return f > 0 && f < 1 ? Math.ceil(Math.log(min / maxFont) / Math.log(f)) : 0;
+  }
+  return Math.ceil((maxFont - min) / step);
+}
+function showErr(boxId, errId, msg) {
+  $(boxId).classList.toggle('bad', !!msg);
+  $(errId).classList.toggle('hidden', !msg);
+  if (msg) $(errId).querySelector('span').textContent = msg;
+}
+function sync() {
+  const min = num(minIn, NaN), step = num(stepIn, NaN);
+  const pct = method === 'percentage';
+  let minMsg = '', stepMsg = '';
+  if (!(min >= 1)) minMsg = 'Enter at least 1px.';
+  else if (min >= maxFont) minMsg = `Must be below the current ${maxFont}px.`;
+  if (!(step > 0)) stepMsg = 'Enter a step above 0.';
+  else if (pct && step > 50) stepMsg = 'Use 50% or less.';
+  else if (!pct && Number.isFinite(min) && step > maxFont - min && !minMsg) stepMsg = `Larger than the ${maxFont - min}px range.`;
 
-    createMasterBtn.addEventListener('click', () => {
-      parent.postMessage(
-        {
-          pluginMessage: {
-            type: 'create-master',
-            minFontSize: Number(minFontSizeEl.value) || 14,
-            resizeMethodType: resizeMethodEl.value,
-            stepValue: Number(stepValueEl.value) || 2,
-            enableHyphenation: Boolean(enableHyphenationEl.checked),
-            rerunOnMaster: Boolean(rerunOnMasterEl.checked),
-            autoClose: Boolean(autoCloseEl.checked),
-          },
-        },
-        '*'
-      );
-    });
+  showErr('minBox', 'minErr', minMsg);
+  showErr('stepBox', 'stepErr', stepMsg);
+  $('rMin').textContent = Number.isFinite(min) ? `${min}px` : '—';
+  $('rMax').textContent = `${maxFont}px`;
+  $('stepHelp').textContent = Number.isFinite(step) ? `Each pass shrinks by ${step}${pct ? '%' : 'px'}.` : 'Each pass shrinks by this amount.';
 
-    bulkFitBtn.addEventListener('click', () => {
-      parent.postMessage(
-        {
-          pluginMessage: {
-            type: 'apply-bulk-constraints',
-            autoClose: Boolean(autoCloseEl.checked),
-          },
-        },
-        '*'
-      );
-    });
+  const ok = !minMsg && !stepMsg;
+  if (ok) {
+    $('fill').style.left = Math.min(95, Math.max(2, (min / maxFont) * 100)) + '%';
+    const n = stepsNeeded(min, step);
+    $('rangeSum').innerHTML = `Shrinks <b>${maxFont}px &rarr; ${min}px</b> in about <b>${n}</b> step${n === 1 ? '' : 's'}.`;
+  } else {
+    $('rangeSum').textContent = 'Fix the highlighted field to see the range.';
+  }
+  if (!busyTimer) $('createMasterBtn').disabled = !ok;
+}
+function nudge(el, dir, min) {
+  el.value = Math.max(min, num(el, min) + dir); sync();
+}
+$('minDec').onclick = () => nudge(minIn, -1, 1);
+$('minInc').onclick = () => nudge(minIn, 1, 1);
+$('stepDec').onclick = () => nudge(stepIn, -1, 1);
+$('stepInc').onclick = () => nudge(stepIn, 1, 1);
+minIn.oninput = stepIn.oninput = sync;
+function setUnit(u) {
+  method = u;
+  $('unitPx').setAttribute('aria-checked', u === 'specific');
+  $('unitPct').setAttribute('aria-checked', u === 'percentage');
+  sync();
+}
+$('unitPx').onclick = () => setUnit('specific');
+$('unitPct').onclick = () => setUnit('percentage');
+document.querySelector('.seg').addEventListener('keydown', e => {
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); const t = method === 'percentage' ? 'unitPx' : 'unitPct'; $(t).click(); $(t).focus(); }
+});
 
-    window.onmessage = (event) => {
-      const msg = event.data && event.data.pluginMessage;
-      if (!msg || msg.type !== 'selection-state') {
-        return;
-      }
+/* ---------- preview ---------- */
+function fitWire(w, h) {
+  const r = w / Math.max(h, 1); let bw = 110, bh = bw / r;
+  if (bh > 64) { bh = 64; bw = bh * r; }
+  $('wire').style.width = Math.max(48, Math.round(bw)) + 'px';
+  $('wire').style.height = Math.max(28, Math.round(bh)) + 'px';
+}
 
-      if (msg.mode === 'setup') {
-        setupLayerNameEl.textContent = msg.layerName || 'Text Layer';
-        setupBoundsEl.textContent = `${msg.width} × ${msg.height} px`;
-        setActiveView('setup');
-        return;
-      }
+/* ---------- mode rendering ---------- */
+function setMode(tone, title, sub) {
+  $('badge').dataset.tone = tone;
+  $('modeTitle').textContent = title;
+  $('modeSub').textContent = sub || '';
+}
+function show(name) {
+  Object.entries(views).forEach(([k, el]) => el.classList.toggle('hidden', k !== name));
+  $('createMasterBtn').classList.toggle('hidden', name !== 'setup');
+  $('runBulkFixBtn').classList.toggle('hidden', name !== 'correction');
+  $('foot').classList.toggle('hidden', name === 'empty');
+  requestAnimationFrame(requestFit);
+}
+function chips(names, total) {
+  const box = $('chips'); box.textContent = '';
+  const list = names || [];
+  list.slice(0, 3).forEach(n => { const c = document.createElement('span'); c.className = 'chip'; c.textContent = n; c.title = n; box.appendChild(c); });
+  const extra = (total || list.length) - 3;
+  if (extra > 0) { const c = document.createElement('span'); c.className = 'chip'; c.textContent = `+${extra} more`; box.appendChild(c); }
+  box.classList.toggle('hidden', !list.length);
+}
 
-      if (msg.mode === 'correction') {
-        correctionCountEl.textContent =
-          msg.count === 1 ? '1 Instance Selected' : `${msg.count} Instances Selected`;
-        correctionTargetEl.textContent = `${msg.targetWidth} × ${msg.targetHeight} px`;
+window.onmessage = event => {
+  const msg = event.data && event.data.pluginMessage;
+  if (!msg) return;
 
-        const names = Array.isArray(msg.instanceNames) ? msg.instanceNames : [];
-        instanceListEl.innerHTML = names
-          .map((name) => `<div>${escapeHtml(name)}</div>`)
-          .join('');
-        instanceListEl.style.display = names.length > 0 ? 'block' : 'none';
+  if (msg.type === 'operation-result') {   // optional: code.ts may report back
+    endBusy();
+    flash(msg.ok === false ? 'error' : 'ok', msg.message || (msg.ok === false ? 'Something went wrong.' : 'Done.'));
+    return;
+  }
+  if (msg.type !== 'selection-state') return;
+  $('status').classList.add('hidden');
 
-        if (msg.ignoredCount && msg.ignoredCount > 0) {
-          ignoredNoticeEl.textContent = `${msg.ignoredCount} non-instance layer(s) will be skipped.`;
-        } else {
-          ignoredNoticeEl.textContent = '';
-        }
+  if (msg.mode === 'setup') {
+    setMode('setup', 'Setup mode', '1 text layer selected');
+    maxFont = msg.maxFontSize;
+    $('dimPill').textContent = `${msg.width} × ${msg.height} px`;
+    $('previewFooter').textContent = `Target: ${msg.layerName} (${msg.width} × ${msg.height} px)`;
+    $('previewFooter').title = $('previewFooter').textContent;
+    if (parseInt(minIn.value, 10) >= msg.maxFontSize) minIn.value = Math.max(8, Math.round(msg.maxFontSize * 0.3));
+    fitWire(msg.width, msg.height);
+    sync();
+    show('setup');
+  } else if (msg.mode === 'correction') {
+    const label = msg.count === 1 ? '1 instance selected' : `${msg.count} instances selected`;
+    setMode('fix', 'Correction mode', label);
+    $('correctionTitle').textContent = label;
+    $('correctionBounds').textContent = `${msg.targetWidth} × ${msg.targetHeight}px`;
+    const langs = msg.languages || [];
+    $('langRow').classList.toggle('hidden', !langs.length);
+    $('correctionLangs').textContent = langs.join(', ');
+    chips(msg.instanceNames, msg.count);
+    show('correction');
+    const noData = msg.targetWidth === 'N/A';
+    $('runBulkFixBtn').disabled = noData;
+    if (noData) flash('error', 'These instances have no Master data yet. Create a Master from a text layer first.');
+    else if (msg.ignoredCount > 0) flash('ok', `${msg.ignoredCount} selected layer${msg.ignoredCount === 1 ? ' is' : 's are'} not instances and will be skipped.`);
+  } else {
+    setMode('idle', 'Ready', msg.mode === 'multi-text' ? `${msg.count} text layers selected` : 'nothing valid selected');
+    show('empty');
+  }
+};
 
-        setActiveView('correction');
-        return;
-      }
+/* ---------- actions with feedback ---------- */
+function startBusy(btn, text) {
+  btn.disabled = true; btn.classList.add('busy'); btn.setAttribute('aria-busy', 'true');
+  btn.dataset.html = btn.innerHTML;
+  btn.innerHTML = `<span class="spin" aria-hidden="true"></span><span class="lbl">${text}</span>`;
+  busyTimer = setTimeout(endBusy, 4000);   // fallback if plugin gives no reply
+  btn._b = true;
+}
+function endBusy() {
+  clearTimeout(busyTimer); busyTimer = null;
+  document.querySelectorAll('.btn.busy').forEach(b => {
+    b.classList.remove('busy'); b.removeAttribute('aria-busy'); b.disabled = false;
+    if (b.dataset.html) b.innerHTML = b.dataset.html;
+  });
+  sync();
+}
+function flash(tone, text) {
+  const s = $('status'); s.dataset.tone = tone === 'error' ? 'error' : 'ok';
+  s.querySelector('svg use').setAttribute('href', tone === 'error' ? '#i-alert' : '#i-check');
+  s.querySelector('span').textContent = text; s.classList.remove('hidden');
+  requestAnimationFrame(requestFit);
+}
+$('createMasterBtn').onclick = e => {
+  if (e.currentTarget.disabled) return;
+  startBusy(e.currentTarget, 'Creating Master…');
+  post({
+    type: 'create-master',
+    minFontSize: Math.max(1, parseInt(minIn.value || '16', 10)),
+    resizeMethodType: method,
+    stepValue: Math.max(1, parseFloat(stepIn.value || '2')),
+    rerunOnMaster: $('rerunMaster').checked,
+    enableHyphenation: $('enableHyphenation').checked,
+    autoClose: $('autoCloseToggle').checked
+  });
+};
+$('runBulkFixBtn').onclick = e => {
+  startBusy(e.currentTarget, 'Fitting text…');
+  post({ type: 'apply-bulk-constraints', autoClose: $('autoCloseToggle').checked });
+};
 
-      if (msg.mode === 'multi-text') {
-        multiTextCountEl.textContent = `${msg.count} Text Layers Selected`;
-        setActiveView('multi-text');
-        return;
-      }
+/* ---------- window sizing ---------- */
+function requestFit() {
+  const h = Math.min(720, Math.max(110, Math.ceil($('content').offsetHeight) + ($('foot').classList.contains('hidden') ? 0 : $('foot').offsetHeight) + 4));
+  if (Math.abs(h - lastH) < 4) return;
+  lastH = h;
+  post({ type: 'resize-ui', width: Math.round(Math.max(340, Math.min(600, window.innerWidth))), height: h });
+}
+const grip = $('grip'); let drag = null, raf = 0;
+grip.addEventListener('pointerdown', e => {
+  e.preventDefault(); grip.setPointerCapture(e.pointerId);
+  drag = { x: e.screenX, y: e.screenY, w: window.innerWidth, h: window.innerHeight };
+});
+grip.addEventListener('pointermove', e => {
+  if (!drag || raf) return;
+  raf = requestAnimationFrame(() => {
+    raf = 0;
+    const w = Math.max(340, Math.min(600, drag.w + e.screenX - drag.x));
+    const h = Math.max(110, Math.min(720, drag.h + e.screenY - drag.y));
+    lastH = Math.round(h);
+    post({ type: 'resize-ui', width: Math.round(w), height: Math.round(h) });
+  });
+});
+grip.addEventListener('pointerup', () => { drag = null; });
 
-      setActiveView('empty');
-    };
-
-    function escapeHtml(str) {
-      return String(str)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
-    }
-
-    parent.postMessage({ pluginMessage: { type: 'ui-ready' } }, '*');
-  </script>
+window.onload = () => { sync(); post({ type: 'ui-ready' }); };
+</script>
 </body>
 </html>
