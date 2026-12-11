@@ -1,0 +1,13 @@
+{
+  "name": "dynamic-text-resizer",
+  "version": "1.0.0",
+  "description": "Figma plugin for locking text bounding constraints into a Master Component and auto-fitting localized instances.",
+  "scripts": {
+    "build": "tsc",
+    "watch": "tsc -w"
+  },
+  "devDependencies": {
+    "@figma/plugin-typings": "^1.90.0",
+    "typescript": "^5.4.0"
+  }
+}
