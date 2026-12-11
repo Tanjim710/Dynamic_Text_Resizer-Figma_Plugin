@@ -6,7 +6,7 @@ const BULK_ROW_HEIGHT = 18;
 const BULK_MAX_HEIGHT = 210;
 const EMPTY_WIDTH = 380;
 const EMPTY_HEIGHT = 110;
-const LONG_WORD_THRESHOLD = 16;
+const DEFAULT_LONG_WORD_LIMIT = 16;
 
 figma.showUI(__html__, { width: EMPTY_WIDTH, height: EMPTY_HEIGHT });
 
@@ -106,29 +106,78 @@ async function loadAllFontsForTextNode(textNode: TextNode): Promise<void> {
   }
 }
 
-function hyphenateToken(token: string, maxChunkChars: number): string {
-  if (token.length <= maxChunkChars || token.includes('-')) {
+function isVowel(ch: string): boolean {
+  return /^[aeiouyäöüAEIOUYÄÖÜ]$/.test(ch);
+}
+
+function findSensibleSplitIndex(token: string, idealMax: number): number {
+  const minSplit = Math.max(4, Math.floor(idealMax * 0.55));
+  const maxSplit = Math.min(token.length - 3, idealMax);
+
+  if (maxSplit <= minSplit) {
+    return Math.max(1, Math.min(token.length - 1, idealMax));
+  }
+
+  const suffixes = ['ung', 'heit', 'keit', 'tion', 'ment', 'ness', 'ing', 'er', 'en'];
+  for (let i = maxSplit; i >= minSplit; i--) {
+    const prefixSlice = token.slice(0, i).toLowerCase();
+    for (const suf of suffixes) {
+      if (prefixSlice.endsWith(suf) && i - suf.length >= 3) {
+        return i;
+      }
+    }
+  }
+
+  let bestIndex = maxSplit;
+  let bestScore = -999;
+
+  for (let i = minSplit; i <= maxSplit; i++) {
+    const prev = token[i - 1];
+    const curr = token[i];
+    let score = 0;
+
+    if (!isVowel(prev) && isVowel(curr)) {
+      score += 4;
+    }
+    if (prev.toLowerCase() === curr.toLowerCase()) {
+      score -= 5;
+    }
+    if (!isVowel(prev) && !isVowel(curr)) {
+      score -= 2;
+    }
+    score -= (maxSplit - i) * 0.25;
+
+    if (score > bestScore) {
+      bestScore = score;
+      bestIndex = i;
+    }
+  }
+
+  return bestIndex;
+}
+
+function hyphenateTokenSmart(token: string, maxChunkChars: number): string {
+  if (token.length <= maxChunkChars || token.includes('-') || token.includes('\n')) {
     return token;
   }
 
-  const chunks: string[] = [];
-  let start = 0;
+  const pieces: string[] = [];
+  let remaining = token;
+  let safetyCounter = 0;
 
-  while (start < token.length) {
-    const end = Math.min(start + maxChunkChars, token.length);
-    const piece = token.slice(start, end);
-    if (end < token.length) {
-      chunks.push(`${piece}-\n`);
-    } else {
-      chunks.push(piece);
-    }
-    start = end;
+  while (remaining.length > maxChunkChars && safetyCounter < 12) {
+    const splitAt = findSensibleSplitIndex(remaining, maxChunkChars);
+    const head = remaining.slice(0, splitAt);
+    remaining = remaining.slice(splitAt);
+    pieces.push(`${head}-\n`);
+    safetyCounter++;
   }
 
-  return chunks.join('');
+  pieces.push(remaining);
+  return pieces.join('');
 }
 
-function applyHyphenationToLongWords(textNode: TextNode, fontSize: number): void {
+function applySmartHyphenation(textNode: TextNode, fontSize: number): void {
   const original = textNode.characters;
   if (!original || original.trim().length === 0) {
     return;
@@ -137,7 +186,7 @@ function applyHyphenationToLongWords(textNode: TextNode, fontSize: number): void
   const usableWidth = Math.max(40, textNode.width);
   const avgCharWidth = Math.max(4, fontSize * 0.52);
   const maxCharsPerLine = Math.max(8, Math.floor(usableWidth / avgCharWidth) - 2);
-  const chunkLimit = Math.min(LONG_WORD_THRESHOLD, maxCharsPerLine);
+  const chunkLimit = Math.min(DEFAULT_LONG_WORD_LIMIT, maxCharsPerLine);
 
   const updated = original
     .split(/(\s+)/)
@@ -145,7 +194,7 @@ function applyHyphenationToLongWords(textNode: TextNode, fontSize: number): void
       if (/^\s+$/.test(part)) {
         return part;
       }
-      return hyphenateToken(part, chunkLimit);
+      return hyphenateTokenSmart(part, chunkLimit);
     })
     .join('');
 
@@ -160,7 +209,8 @@ async function fitTextNode(
   minFontSize: number,
   targetHeight: number,
   resizeMethodType: string,
-  stepValue: number
+  stepValue: number,
+  enableHyphenation: boolean
 ): Promise<{ finalSize: number; fitted: boolean }> {
   await loadAllFontsForTextNode(textNode);
 
@@ -172,7 +222,9 @@ async function fitTextNode(
   const safeMax = Math.max(safeMin, maxFontSize);
   const safeStep = stepValue > 0 ? stepValue : 2;
 
-  applyHyphenationToLongWords(textNode, safeMax);
+  if (enableHyphenation) {
+    applySmartHyphenation(textNode, safeMax);
+  }
 
   let currentFontSize = safeMax;
   let isFitting = false;
@@ -222,6 +274,7 @@ figma.ui.onmessage = async (msg) => {
     const minFontSize = Number(msg.minFontSize) || 12;
     const stepValue = Number(msg.stepValue) || 2;
     const resizeMethodType = msg.resizeMethodType === 'specific' ? 'specific' : 'percentage';
+    const enableHyphenation = Boolean(msg.enableHyphenation);
 
     const bounds = textNode.absoluteBoundingBox;
     const parent =
@@ -240,7 +293,8 @@ figma.ui.onmessage = async (msg) => {
         minFontSize,
         targetHeight,
         resizeMethodType,
-        stepValue
+        stepValue,
+        enableHyphenation
       );
     }
 
@@ -265,6 +319,7 @@ figma.ui.onmessage = async (msg) => {
     container.setPluginData('minFontSize', minFontSize.toString());
     container.setPluginData('resizeMethodType', resizeMethodType);
     container.setPluginData('stepValue', stepValue.toString());
+    container.setPluginData('enableHyphenation', enableHyphenation ? 'true' : 'false');
 
     textNode.remove();
     figma.currentPage.selection = [container];
@@ -295,6 +350,7 @@ figma.ui.onmessage = async (msg) => {
       const minFontSize = parseFloat(master.getPluginData('minFontSize') || '0');
       const stepValue = parseFloat(master.getPluginData('stepValue') || '0');
       const resizeMethodType = master.getPluginData('resizeMethodType') || 'percentage';
+      const enableHyphenation = master.getPluginData('enableHyphenation') === 'true';
 
       if (!targetHeight || !maxFontSize || !minFontSize) {
         skippedCount++;
@@ -314,7 +370,8 @@ figma.ui.onmessage = async (msg) => {
         minFontSize,
         targetHeight,
         resizeMethodType,
-        stepValue
+        stepValue,
+        enableHyphenation
       );
 
       if (!result.fitted) {
