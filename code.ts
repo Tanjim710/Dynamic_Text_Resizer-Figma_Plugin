@@ -6,6 +6,7 @@ const BULK_ROW_HEIGHT = 18;
 const BULK_MAX_HEIGHT = 210;
 const EMPTY_WIDTH = 380;
 const EMPTY_HEIGHT = 110;
+const LONG_WORD_THRESHOLD = 16;
 
 figma.showUI(__html__, { width: EMPTY_WIDTH, height: EMPTY_HEIGHT });
 
@@ -105,6 +106,54 @@ async function loadAllFontsForTextNode(textNode: TextNode): Promise<void> {
   }
 }
 
+function hyphenateToken(token: string, maxChunkChars: number): string {
+  if (token.length <= maxChunkChars || token.includes('-')) {
+    return token;
+  }
+
+  const chunks: string[] = [];
+  let start = 0;
+
+  while (start < token.length) {
+    const end = Math.min(start + maxChunkChars, token.length);
+    const piece = token.slice(start, end);
+    if (end < token.length) {
+      chunks.push(`${piece}-\n`);
+    } else {
+      chunks.push(piece);
+    }
+    start = end;
+  }
+
+  return chunks.join('');
+}
+
+function applyHyphenationToLongWords(textNode: TextNode, fontSize: number): void {
+  const original = textNode.characters;
+  if (!original || original.trim().length === 0) {
+    return;
+  }
+
+  const usableWidth = Math.max(40, textNode.width);
+  const avgCharWidth = Math.max(4, fontSize * 0.52);
+  const maxCharsPerLine = Math.max(8, Math.floor(usableWidth / avgCharWidth) - 2);
+  const chunkLimit = Math.min(LONG_WORD_THRESHOLD, maxCharsPerLine);
+
+  const updated = original
+    .split(/(\s+)/)
+    .map((part) => {
+      if (/^\s+$/.test(part)) {
+        return part;
+      }
+      return hyphenateToken(part, chunkLimit);
+    })
+    .join('');
+
+  if (updated !== original) {
+    textNode.characters = updated;
+  }
+}
+
 async function fitTextNode(
   textNode: TextNode,
   maxFontSize: number,
@@ -122,6 +171,8 @@ async function fitTextNode(
   const safeMin = Math.max(1, minFontSize);
   const safeMax = Math.max(safeMin, maxFontSize);
   const safeStep = stepValue > 0 ? stepValue : 2;
+
+  applyHyphenationToLongWords(textNode, safeMax);
 
   let currentFontSize = safeMax;
   let isFitting = false;
