@@ -2,659 +2,457 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dynamic Text Resizer</title>
   <style>
-    :root {
-      --bg: #ffffff;
-      --surface: #f7f8fa;
-      --border: #e2e5e9;
-      --text-primary: #1a1d21;
-      --text-secondary: #68707a;
-      --accent: #0d99ff;
-      --accent-hover: #0b85de;
-      --pill-bg: #eef7ff;
-      --pill-text: #0066cc;
-    }
-
     * {
       box-sizing: border-box;
+    }
+
+    html,
+    body {
       margin: 0;
       padding: 0;
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      width: 100%;
+      height: 100%;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 12px;
+      color: #1e1e1e;
+      background: #ffffff;
     }
 
-    body {
-      background: var(--bg);
-      color: var(--text-primary);
-      padding: 14px 16px;
-      font-size: 11px;
-      user-select: none;
-      overflow: hidden;
+    .app {
+      display: flex;
+      flex-direction: column;
+      min-height: 100%;
+      padding: 12px 14px;
+      gap: 10px;
     }
 
-    .hidden {
-      display: none !important;
-    }
-
-    /* Header */
-    .top-bar {
+    .header {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      margin-bottom: 12px;
-    }
-
-    .brand {
-      display: flex;
-      align-items: center;
       gap: 8px;
-      font-weight: 600;
-      font-size: 12px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid #e6e6e6;
     }
 
-    .brand svg {
-      width: 18px;
-      height: 18px;
-      color: var(--text-primary);
+    .title {
+      font-size: 13px;
+      font-weight: 600;
+      margin: 0;
     }
 
     .toggle-wrap {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      color: var(--text-secondary);
-      font-size: 11px;
-      cursor: pointer;
-    }
-
-    .switch {
-      position: relative;
-      width: 26px;
-      height: 14px;
-      background: #cbd2d9;
-      border-radius: 99px;
-      transition: background 0.2s;
-    }
-
-    .switch::after {
-      content: '';
-      position: absolute;
-      top: 2px;
-      left: 2px;
-      width: 10px;
-      height: 10px;
-      background: #fff;
-      border-radius: 50%;
-      transition: transform 0.2s;
-    }
-
-    input[type="checkbox"]:checked + .switch {
-      background: #1a1d21;
-    }
-
-    input[type="checkbox"]:checked + .switch::after {
-      transform: translateX(12px);
-    }
-
-    /* Mode Badge */
-    .mode-badge {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      background: var(--pill-bg);
-      color: var(--pill-text);
-      padding: 4px 9px;
-      border-radius: 6px;
-      font-weight: 500;
       font-size: 11px;
-      margin-bottom: 12px;
+      color: #444444;
+      cursor: pointer;
+      user-select: none;
     }
 
-    .mode-dot {
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: #18a957;
+    .view {
+      display: none;
+      flex-direction: column;
+      flex: 1;
+      gap: 10px;
     }
 
-    /* Preview Card */
-    .preview-card {
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 10px 12px;
-      margin-bottom: 14px;
+    .view.active {
+      display: flex;
     }
 
-    .section-label {
-      font-size: 10px;
-      font-weight: 600;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
-      color: var(--text-secondary);
-      margin-bottom: 8px;
-    }
-
-    .preview-stage {
-      background: var(--surface);
+    .meta-card {
+      background: #f5f5f5;
+      border: 1px solid #e5e5e5;
       border-radius: 6px;
-      height: 108px;
+      padding: 8px 10px;
       display: flex;
-      align-items: center;
-      justify-content: center;
-      position: relative;
-      padding: 14px;
+      flex-direction: column;
+      gap: 4px;
     }
 
-    .wireframe-box {
-      position: relative;
-      border: 1.5px solid #8c95a0;
-      background: #eceff3;
+    .meta-row {
       display: flex;
-      align-items: center;
-      justify-content: center;
-      transition: width 0.2s ease, height 0.2s ease;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11px;
     }
 
-    /* Corner Handles */
-    .handle {
-      position: absolute;
-      width: 5px;
-      height: 5px;
-      background: #fff;
-      border: 1.2px solid #5c6570;
+    .meta-label {
+      color: #666666;
     }
-    .h-tl { top: -3px; left: -3px; }
-    .h-tr { top: -3px; right: -3px; }
-    .h-bl { bottom: -3px; left: -3px; }
-    .h-br { bottom: -3px; right: -3px; }
 
-    .dim-pill {
-      position: absolute;
-      top: -9px;
-      background: #5c6570;
-      color: #fff;
-      font-size: 9.5px;
+    .meta-value {
       font-weight: 600;
-      padding: 1px 6px;
-      border-radius: 4px;
+      color: #1e1e1e;
+      text-align: right;
+      overflow: hidden;
+      text-overflow: ellipsis;
       white-space: nowrap;
     }
 
-    .guardrail-line {
-      position: absolute;
-      left: 0;
-      right: 0;
-      border-bottom: 1px dashed #68707a;
-      transition: bottom 0.15s ease;
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
     }
 
-    .min-label {
-      position: absolute;
-      bottom: -8px;
-      background: var(--surface);
-      padding: 0 5px;
-      font-size: 9.5px;
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .field label {
+      font-size: 11px;
       font-weight: 500;
-      color: var(--text-primary);
-      white-space: nowrap;
+      color: #333333;
     }
 
-    .max-callout {
-      margin-left: 10px;
+    input[type="number"],
+    select {
+      width: 100%;
+      height: 30px;
+      padding: 0 8px;
+      border: 1px solid #cccccc;
+      border-radius: 6px;
+      font-size: 12px;
+      background: #ffffff;
+      color: #1e1e1e;
+    }
+
+    input[type="number"]:focus,
+    select:focus {
+      outline: none;
+      border-color: #18a0fb;
+    }
+
+    .checkbox-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      background: #fafafa;
+      border: 1px solid #ececec;
+      cursor: pointer;
+    }
+
+    .checkbox-row input[type="checkbox"] {
+      margin-top: 2px;
+      cursor: pointer;
+    }
+
+    .checkbox-text {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .checkbox-title {
+      font-size: 11px;
+      font-weight: 600;
+      color: #1e1e1e;
+    }
+
+    .checkbox-hint {
       font-size: 10px;
-      color: var(--text-secondary);
-      line-height: 1.3;
+      color: #666666;
+      line-height: 1.35;
     }
 
-    .max-callout strong {
-      color: var(--text-primary);
-      display: block;
+    .instance-list {
+      max-height: 54px;
+      overflow-y: auto;
+      font-size: 11px;
+      color: #444444;
+      background: #fafafa;
+      border: 1px solid #eaeaea;
+      border-radius: 6px;
+      padding: 6px 8px;
     }
 
-    .preview-footer {
-      margin-top: 8px;
-      font-size: 10.5px;
-      color: var(--text-secondary);
+    .instance-list div {
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-    }
-
-    /* Controls Grid */
-    .controls-grid {
-      display: grid;
-      grid-template-columns: 1fr 1.25fr;
-      gap: 12px;
-      padding-bottom: 14px;
-      border-bottom: 1px solid var(--border);
-      margin-bottom: 12px;
-    }
-
-    .stepper-row {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-
-    .stepper {
-      display: inline-flex;
-      align-items: center;
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      height: 28px;
-      overflow: hidden;
-      background: #fff;
-    }
-
-    .stepper button {
-      width: 24px;
-      height: 100%;
-      border: none;
-      background: transparent;
-      color: var(--text-primary);
-      font-size: 13px;
-      cursor: pointer;
-    }
-
-    .stepper button:hover {
-      background: var(--surface);
-    }
-
-    .stepper input {
-      width: 34px;
-      border: none;
-      text-align: center;
-      font-size: 11.5px;
-      font-weight: 600;
-      color: var(--text-primary);
-      outline: none;
-      -moz-appearance: textfield;
-    }
-
-    .stepper input::-webkit-outer-spin-button,
-    .stepper input::-webkit-inner-spin-button {
-      -webkit-appearance: none;
-      margin: 0;
-    }
-
-    .unit-tag {
-      color: var(--text-secondary);
-      font-size: 11px;
-    }
-
-    /* Segmented Toggle */
-    .segmented {
-      display: inline-flex;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 2px;
-      height: 28px;
-    }
-
-    .segmented button {
-      border: none;
-      background: transparent;
-      padding: 0 8px;
-      font-size: 11px;
-      font-weight: 500;
-      color: var(--text-secondary);
-      border-radius: 4px;
-      cursor: pointer;
-    }
-
-    .segmented button.active {
-      background: #fff;
-      color: var(--text-primary);
-      font-weight: 600;
-      box-shadow: 0 1px 2px rgba(0,0,0,0.08);
-    }
-
-    .helper-sub {
-      margin-top: 5px;
-      font-size: 10.5px;
-      color: var(--text-secondary);
-    }
-
-    /* Bottom Action Row */
-    .bottom-bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-    }
-
-    .rerun-label {
-      display: flex;
-      align-items: flex-start;
-      gap: 7px;
-      cursor: pointer;
-    }
-
-    .rerun-label input {
-      margin-top: 2px;
-      accent-color: #1a1d21;
-    }
-
-    .rerun-text strong {
-      display: block;
-      font-size: 11px;
-      color: var(--text-primary);
-    }
-
-    .rerun-text span {
-      font-size: 10px;
-      color: var(--text-secondary);
-    }
-
-    .primary-btn {
-      background: var(--accent);
-      color: #fff;
-      border: none;
-      border-radius: 6px;
-      padding: 8px 14px;
-      font-size: 11.5px;
-      font-weight: 600;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      white-space: nowrap;
-      transition: background 0.15s;
-    }
-
-    .primary-btn:hover {
-      background: var(--accent-hover);
-    }
-
-    /* Correction Mode View */
-    .correction-bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding-top: 2px;
-    }
-
-    .correction-info strong {
-      display: block;
-      font-size: 12px;
-      margin-bottom: 4px;
-    }
-
-    .correction-meta {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      color: var(--text-secondary);
-      font-size: 11px;
-    }
-
-    /* Empty State */
-    .empty-state {
-      color: var(--text-secondary);
-      font-size: 11px;
       line-height: 1.4;
-      padding: 4px 0;
+    }
+
+    .notice {
+      font-size: 10px;
+      color: #666666;
+      line-height: 1.35;
+    }
+
+    .footer {
+      margin-top: auto;
+      padding-top: 4px;
+      display: flex;
+      gap: 8px;
+    }
+
+    button.primary {
+      width: 100%;
+      height: 32px;
+      border: none;
+      border-radius: 6px;
+      background: #18a0fb;
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    button.primary:hover {
+      background: #0d8de3;
+    }
+
+    button.primary:active {
+      background: #0978c2;
     }
   </style>
 </head>
 <body>
-
-  <!-- Shared Header -->
-  <div class="top-bar">
-    <div class="brand">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <path d="M4 7V4h16v3M4 17v3h16v-3M9 9l-3 3 3 3M15 9l3 3-3 3"/>
-      </svg>
-      <span>Dynamic Text Resizer</span>
-    </div>
-    <label class="toggle-wrap">
-      <input type="checkbox" id="autoCloseToggle" class="hidden" checked />
-      <span class="switch"></span>
-      <span>Auto-Close on Success</span>
-    </label>
-  </div>
-
-  <!-- SETUP MODE -->
-  <div id="setupView" class="hidden">
-    <div class="mode-badge">
-      <span class="mode-dot"></span>
-      <span>Setup Mode &bull; 1 Text Layer Selected</span>
+  <div class="app">
+    <div class="header">
+      <h1 class="title">Dynamic Text Resizer</h1>
+      <label class="toggle-wrap" title="Close plugin automatically after applying">
+        <input type="checkbox" id="autoClose" />
+        <span>Auto-close</span>
+      </label>
     </div>
 
-    <div class="preview-card">
-      <div class="section-label">Target Bounds &amp; Visual Guardrail</div>
-      <div class="preview-stage">
-        <div class="wireframe-box" id="wireframeBox" style="width: 140px; height: 74px;">
-          <span class="handle h-tl"></span>
-          <span class="handle h-tr"></span>
-          <span class="handle h-bl"></span>
-          <span class="handle h-br"></span>
-          <span class="dim-pill" id="dimPill">&mdash; &times; &mdash; px</span>
-          <div class="guardrail-line" id="guardrailLine" style="bottom: 16%;"></div>
-          <span class="min-label" id="minGuardrailLabel">Min Guardrail: 40px</span>
+    <!-- Setup Mode: Single Text Layer -->
+    <div id="view-setup" class="view">
+      <div class="meta-card">
+        <div class="meta-row">
+          <span class="meta-label">Layer</span>
+          <span class="meta-value" id="setupLayerName">Text Layer</span>
         </div>
-        <div class="max-callout">
-          <strong id="maxFontLabel">Max: &mdash;px</strong>
-          <span>(Current)</span>
+        <div class="meta-row">
+          <span class="meta-label">Locked Bounds</span>
+          <span class="meta-value" id="setupBounds">0 × 0 px</span>
         </div>
       </div>
-      <div class="preview-footer" id="previewFooter">Target: Text Layer</div>
-    </div>
 
-    <div class="controls-grid">
-      <div>
-        <div class="section-label">Minimum Size</div>
-        <div class="stepper-row">
-          <div class="stepper">
-            <button type="button" id="minDec">&minus;</button>
-            <input type="number" id="minFontSize" value="40" min="1" />
-            <button type="button" id="minInc">+</button>
-          </div>
-          <span class="unit-tag">px</span>
+      <div class="grid-2">
+        <div class="field">
+          <label for="minFontSize">Min Font Size (px)</label>
+          <input type="number" id="minFontSize" min="1" max="200" value="14" />
         </div>
-        <div class="helper-sub" id="minSubLabel">Min Size: 40px</div>
+        <div class="field">
+          <label for="resizeMethod">Step Mode</label>
+          <select id="resizeMethod">
+            <option value="percentage" selected>Percentage (%)</option>
+            <option value="specific">Fixed Step (px)</option>
+          </select>
+        </div>
       </div>
 
-      <div>
-        <div class="section-label">Resize Step</div>
-        <div class="stepper-row">
-          <div class="stepper">
-            <button type="button" id="stepDec">&minus;</button>
-            <input type="number" id="stepValue" value="2" min="1" />
-            <button type="button" id="stepInc">+</button>
-          </div>
-          <div class="segmented">
-            <button type="button" id="unitPx">px</button>
-            <button type="button" id="unitPct" class="active">%</button>
-          </div>
-        </div>
-        <div class="helper-sub" id="stepSubLabel">Step: 2%</div>
+      <div class="field">
+        <label for="stepValue" id="stepValueLabel">Step Amount (%)</label>
+        <input type="number" id="stepValue" min="1" max="90" value="5" />
       </div>
-    </div>
 
-    <div class="bottom-bar">
-      <label class="rerun-label">
-        <input type="checkbox" id="rerunMaster" checked />
-        <div class="rerun-text">
-          <strong>Re-run on Master</strong>
-          <span>Verify fit immediately</span>
+      <label class="checkbox-row" for="enableHyphenation">
+        <input type="checkbox" id="enableHyphenation" />
+        <div class="checkbox-text">
+          <span class="checkbox-title">Smart hyphenation on long words</span>
+          <span class="checkbox-hint">
+            Opt-in: inserts connecting hyphens at sensible break points when unbroken words exceed line limits.
+          </span>
         </div>
       </label>
 
-      <button type="button" class="primary-btn" id="createMasterBtn">
-        <span>&#10070; Lock &amp; Create Master</span>
-      </button>
-    </div>
-  </div>
+      <label class="checkbox-row" for="rerunOnMaster">
+        <input type="checkbox" id="rerunOnMaster" checked />
+        <div class="checkbox-text">
+          <span class="checkbox-title">Auto-fit master text immediately</span>
+          <span class="checkbox-hint">
+            Apply the height rule right away when creating the Master Component.
+          </span>
+        </div>
+      </label>
 
-  <!-- CORRECTION MODE -->
-  <div id="correctionView" class="hidden">
-    <div class="correction-bar">
-      <div class="correction-info">
-        <strong id="correctionTitle">Correction Mode &bull; 1 Instance Selected</strong>
-        <div class="correction-meta">
-          <span id="correctionBounds">Target: &mdash; &times; &mdash; px</span>
-          <span id="correctionLayers">Ready to auto-fit</span>
+      <div class="footer">
+        <button id="createMasterBtn" class="primary" type="button">Lock &amp; Create Master</button>
+      </div>
+    </div>
+
+    <!-- Correction Mode: One or More Component Instances -->
+    <div id="view-correction" class="view">
+      <div class="meta-card">
+        <div class="meta-row">
+          <span class="meta-label">Selection</span>
+          <span class="meta-value" id="correctionCount">0 Instances</span>
+        </div>
+        <div class="meta-row">
+          <span class="meta-label">Master Target</span>
+          <span class="meta-value" id="correctionTarget">N/A</span>
         </div>
       </div>
-      <button type="button" class="primary-btn" id="runBulkFixBtn">
-        <span>Run Bulk Auto-Fit</span>
-      </button>
-    </div>
-  </div>
 
-  <!-- EMPTY / INVALID SELECTION -->
-  <div id="emptyView" class="empty-state">
-    Select <strong>1 text layer</strong> to lock its bounds into a Master Component, or select <strong>1+ component instances</strong> to auto-fit translated copy.
+      <div id="instanceList" class="instance-list"></div>
+      <div id="ignoredNotice" class="notice"></div>
+
+      <div class="footer">
+        <button id="bulkFitBtn" class="primary" type="button">Run Bulk Auto-Fit</button>
+      </div>
+    </div>
+
+    <!-- Multi-Text Mode -->
+    <div id="view-multi-text" class="view">
+      <div class="meta-card">
+        <div class="meta-row">
+          <span class="meta-label">Multiple Text Layers</span>
+          <span class="meta-value" id="multiTextCount">0 Selected</span>
+        </div>
+      </div>
+      <div class="notice">
+        Select a single plain text layer to lock Master bounds, or select component instances to run Bulk Auto-Fit.
+      </div>
+    </div>
+
+    <!-- Empty / Unsupported Selection Mode -->
+    <div id="view-empty" class="view">
+      <div class="notice">
+        Select one text layer to create a Master Component, or select component instances to auto-fit localized text.
+      </div>
+    </div>
   </div>
 
   <script>
-    let currentMaxFont = 130;
-    let resizeMethodType = 'percentage';
+    const views = {
+      setup: document.getElementById('view-setup'),
+      correction: document.getElementById('view-correction'),
+      'multi-text': document.getElementById('view-multi-text'),
+      empty: document.getElementById('view-empty'),
+    };
 
-    const setupView = document.getElementById('setupView');
-    const correctionView = document.getElementById('correctionView');
-    const emptyView = document.getElementById('emptyView');
+    const autoCloseEl = document.getElementById('autoClose');
+    const setupLayerNameEl = document.getElementById('setupLayerName');
+    const setupBoundsEl = document.getElementById('setupBounds');
+    const minFontSizeEl = document.getElementById('minFontSize');
+    const resizeMethodEl = document.getElementById('resizeMethod');
+    const stepValueEl = document.getElementById('stepValue');
+    const stepValueLabelEl = document.getElementById('stepValueLabel');
+    const enableHyphenationEl = document.getElementById('enableHyphenation');
+    const rerunOnMasterEl = document.getElementById('rerunOnMaster');
+    const createMasterBtn = document.getElementById('createMasterBtn');
 
-    const wireframeBox = document.getElementById('wireframeBox');
-    const dimPill = document.getElementById('dimPill');
-    const maxFontLabel = document.getElementById('maxFontLabel');
-    const minGuardrailLabel = document.getElementById('minGuardrailLabel');
-    const guardrailLine = document.getElementById('guardrailLine');
-    const previewFooter = document.getElementById('previewFooter');
+    const correctionCountEl = document.getElementById('correctionCount');
+    const correctionTargetEl = document.getElementById('correctionTarget');
+    const instanceListEl = document.getElementById('instanceList');
+    const ignoredNoticeEl = document.getElementById('ignoredNotice');
+    const bulkFitBtn = document.getElementById('bulkFitBtn');
+    const multiTextCountEl = document.getElementById('multiTextCount');
 
-    const minFontInput = document.getElementById('minFontSize');
-    const stepValueInput = document.getElementById('stepValue');
-    const minSubLabel = document.getElementById('minSubLabel');
-    const stepSubLabel = document.getElementById('stepSubLabel');
-    const unitPxBtn = document.getElementById('unitPx');
-    const unitPctBtn = document.getElementById('unitPct');
+    function setActiveView(mode) {
+      Object.keys(views).forEach((key) => {
+        views[key].classList.toggle('active', key === mode);
+      });
+    }
 
-    function updatePreviewProportional(width, height) {
-      const maxStageW = 190;
-      const maxStageH = 74;
-      const ratio = width / Math.max(height, 1);
-
-      let boxW = maxStageW;
-      let boxH = boxW / ratio;
-
-      if (boxH > maxStageH) {
-        boxH = maxStageH;
-        boxW = boxH * ratio;
+    resizeMethodEl.addEventListener('change', () => {
+      if (resizeMethodEl.value === 'specific') {
+        stepValueLabelEl.textContent = 'Step Amount (px)';
+        if (Number(stepValueEl.value) > 20) {
+          stepValueEl.value = '2';
+        }
+      } else {
+        stepValueLabelEl.textContent = 'Step Amount (%)';
+        if (Number(stepValueEl.value) <= 2) {
+          stepValueEl.value = '5';
+        }
       }
+    });
 
-      wireframeBox.style.width = `${Math.max(54, Math.round(boxW))}px`;
-      wireframeBox.style.height = `${Math.max(32, Math.round(boxH))}px`;
-    }
+    createMasterBtn.addEventListener('click', () => {
+      parent.postMessage(
+        {
+          pluginMessage: {
+            type: 'create-master',
+            minFontSize: Number(minFontSizeEl.value) || 14,
+            resizeMethodType: resizeMethodEl.value,
+            stepValue: Number(stepValueEl.value) || 2,
+            enableHyphenation: Boolean(enableHyphenationEl.checked),
+            rerunOnMaster: Boolean(rerunOnMasterEl.checked),
+            autoClose: Boolean(autoCloseEl.checked),
+          },
+        },
+        '*'
+      );
+    });
 
-    function syncControlReadouts() {
-      const minVal = Math.max(1, parseInt(minFontInput.value || '1', 10));
-      const stepVal = Math.max(1, parseFloat(stepValueInput.value || '1'));
-      const unitSymbol = resizeMethodType === 'percentage' ? '%' : 'px';
+    bulkFitBtn.addEventListener('click', () => {
+      parent.postMessage(
+        {
+          pluginMessage: {
+            type: 'apply-bulk-constraints',
+            autoClose: Boolean(autoCloseEl.checked),
+          },
+        },
+        '*'
+      );
+    });
 
-      minGuardrailLabel.textContent = `Min Guardrail: ${minVal}px`;
-      minSubLabel.textContent = `Min Size: ${minVal}px`;
-      stepSubLabel.textContent = `Step: ${stepVal}${unitSymbol}`;
-
-      const pctOfMax = Math.min(85, Math.max(10, Math.round((minVal / Math.max(currentMaxFont, 1)) * 100)));
-      guardrailLine.style.bottom = `${pctOfMax}%`;
-    }
-
-    // Steppers & Unit Toggle
-    document.getElementById('minDec').onclick = () => {
-      minFontInput.value = Math.max(1, parseInt(minFontInput.value || '1', 10) - 1);
-      syncControlReadouts();
-    };
-    document.getElementById('minInc').onclick = () => {
-      minFontInput.value = parseInt(minFontInput.value || '1', 10) + 1;
-      syncControlReadouts();
-    };
-    minFontInput.oninput = syncControlReadouts;
-
-    document.getElementById('stepDec').onclick = () => {
-      stepValueInput.value = Math.max(1, parseFloat(stepValueInput.value || '1') - 1);
-      syncControlReadouts();
-    };
-    document.getElementById('stepInc').onclick = () => {
-      stepValueInput.value = parseFloat(stepValueInput.value || '1') + 1;
-      syncControlReadouts();
-    };
-    stepValueInput.oninput = syncControlReadouts;
-
-    unitPxBtn.onclick = () => {
-      resizeMethodType = 'specific';
-      unitPxBtn.classList.add('active');
-      unitPctBtn.classList.remove('active');
-      syncControlReadouts();
-    };
-
-    unitPctBtn.onclick = () => {
-      resizeMethodType = 'percentage';
-      unitPctBtn.classList.add('active');
-      unitPxBtn.classList.remove('active');
-      syncControlReadouts();
-    };
-
-    // Receive live selection updates from code.ts
     window.onmessage = (event) => {
-      const msg = event.data.pluginMessage;
-      if (!msg || msg.type !== 'selection-state') return;
-
-      setupView.classList.add('hidden');
-      correctionView.classList.add('hidden');
-      emptyView.classList.add('hidden');
+      const msg = event.data && event.data.pluginMessage;
+      if (!msg || msg.type !== 'selection-state') {
+        return;
+      }
 
       if (msg.mode === 'setup') {
-        currentMaxFont = msg.maxFontSize;
-        dimPill.textContent = `${msg.width} × ${msg.height} px`;
-        maxFontLabel.textContent = `Max: ${msg.maxFontSize}px`;
-        previewFooter.textContent = `Target: ${msg.layerName} (${msg.width} × ${msg.height} px)`;
-
-        if (parseInt(minFontInput.value, 10) >= msg.maxFontSize) {
-          minFontInput.value = Math.max(8, Math.round(msg.maxFontSize * 0.3));
-        }
-
-        updatePreviewProportional(msg.width, msg.height);
-        syncControlReadouts();
-        setupView.classList.remove('hidden');
-      } else if (msg.mode === 'correction') {
-        const label = msg.count === 1 ? '1 Instance Selected' : `${msg.count} Instances Selected`;
-        document.getElementById('correctionTitle').textContent = `Correction Mode • ${label}`;
-        document.getElementById('correctionBounds').textContent = `Target: ${msg.targetWidth} × ${msg.targetHeight}px`;
-        document.getElementById('correctionLayers').textContent = `${msg.instanceNames.join(', ')}${msg.count > 3 ? '...' : ''}`;
-        correctionView.classList.remove('hidden');
-      } else {
-        emptyView.classList.remove('hidden');
+        setupLayerNameEl.textContent = msg.layerName || 'Text Layer';
+        setupBoundsEl.textContent = `${msg.width} × ${msg.height} px`;
+        setActiveView('setup');
+        return;
       }
-    };
 
-    // Actions
-    document.getElementById('createMasterBtn').onclick = () => {
-      parent.postMessage({
-        pluginMessage: {
-          type: 'create-master',
-          minFontSize: Math.max(1, parseInt(minFontInput.value || '16', 10)),
-          resizeMethodType,
-          stepValue: Math.max(1, parseFloat(stepValueInput.value || '2')),
-          rerunOnMaster: document.getElementById('rerunMaster').checked,
-          autoClose: document.getElementById('autoCloseToggle').checked
+      if (msg.mode === 'correction') {
+        correctionCountEl.textContent =
+          msg.count === 1 ? '1 Instance Selected' : `${msg.count} Instances Selected`;
+        correctionTargetEl.textContent = `${msg.targetWidth} × ${msg.targetHeight} px`;
+
+        const names = Array.isArray(msg.instanceNames) ? msg.instanceNames : [];
+        instanceListEl.innerHTML = names
+          .map((name) => `<div>${escapeHtml(name)}</div>`)
+          .join('');
+        instanceListEl.style.display = names.length > 0 ? 'block' : 'none';
+
+        if (msg.ignoredCount && msg.ignoredCount > 0) {
+          ignoredNoticeEl.textContent = `${msg.ignoredCount} non-instance layer(s) will be skipped.`;
+        } else {
+          ignoredNoticeEl.textContent = '';
         }
-      }, '*');
+
+        setActiveView('correction');
+        return;
+      }
+
+      if (msg.mode === 'multi-text') {
+        multiTextCountEl.textContent = `${msg.count} Text Layers Selected`;
+        setActiveView('multi-text');
+        return;
+      }
+
+      setActiveView('empty');
     };
 
-    document.getElementById('runBulkFixBtn').onclick = () => {
-      parent.postMessage({
-        pluginMessage: {
-          type: 'apply-bulk-constraints',
-          autoClose: document.getElementById('autoCloseToggle').checked
-        }
-      }, '*');
-    };
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
 
-    window.onload = () => {
-      parent.postMessage({ pluginMessage: { type: 'ui-ready' } }, '*');
-    };
+    parent.postMessage({ pluginMessage: { type: 'ui-ready' } }, '*');
   </script>
 </body>
 </html>
