@@ -5,9 +5,8 @@ A Figma plugin designed for scalable localization workflows. It lets designers l
 **Why It Exists:** Translating concise source copy into languages with longer word lengths, such as German or Spanish, often causes text to wrap onto extra lines, clip inside tight containers, or break card alignment across multi-market layouts. Dynamic Text Resizer solves this by locking target dimensions and font guardrails onto a Master Component, then stepping down font sizes across selected component instances until translated copy fits within the target height without dropping below a readable minimum size.
 
 <img width="1382" height="718" alt="Screenshot 2026-12-12 115338" src="https://github.com/user-attachments/assets/6e7ec4e5-ab80-41e1-a1a3-6b6468097f8c" />
-<img width="1606" height="758" alt="Screenshot 2026-12-12 115626" src="https://github.com/user-attachments/assets/5449da2f-495b-4a0d-bd84-599a3e91e60e" />
 <img width="1668" height="1222" alt="Screenshot 2026-12-12 115603" src="https://github.com/user-attachments/assets/95494988-ec4e-4e23-9de1-7e942236429a" />
-
+<img width="1606" height="758" alt="Screenshot 2026-12-12 115626" src="https://github.com/user-attachments/assets/5449da2f-495b-4a0d-bd84-599a3e91e60e" />
 
 ## Workflow
 
